@@ -25,7 +25,7 @@ In the v2 contract, keep one parent manager worksheet in the admin UI but create
 
 **Why:** the user confirmed that a single client worksheet can cover multiple 1C departments, while 1C reports status independently for each department; matching organization and department codes must share one record.
 
-**How to apply:** use the child integration worksheet ID for 1C status updates, keep its parent card ID only as a link for the portal, and never split records merely because the brand labels differ when both codes are identical.
+**How to apply:** use the child integration worksheet ID for 1C status updates, omit `manager_worksheet_id` from the v2 new-worksheet GET response, and keep the parent card ID only for portal-side linkage. Never split records merely because the brand labels differ when both codes are identical.
 
 For v2 new-record polling, return only active division records with no 1C business status. Start each scan at `after_id=0`, using the next ID only to traverse pages. After 1C imports a record, it should send `Создан`; that status removes it from the new-record queue. Use the persistent `after_change_id` only for the separate edits/deletions feed. The same record may appear in both feeds, so 1C must upsert by opaque `source_key`.
 
