@@ -14,7 +14,6 @@ import type { OneCDivisionWorksheetItemPaymentMethod } from './oneCDivisionWorks
 export interface OneCDivisionWorksheetItem {
   id: number;
   source_key: string;
-  manager_worksheet_id: number;
   created_at: Date;
   manager_id: number;
   /** @nullable */
