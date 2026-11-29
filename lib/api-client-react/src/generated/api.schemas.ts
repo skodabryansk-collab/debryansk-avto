@@ -1240,7 +1240,6 @@ export const OneCDivisionWorksheetItemPaymentMethod = {
 export interface OneCDivisionWorksheetItem {
   id: number;
   source_key: string;
-  manager_worksheet_id: number;
   created_at: string;
   manager_id: number;
   /** @nullable */
@@ -1260,6 +1259,10 @@ export interface OneCDivisionWorksheetItem {
   /** @nullable */
   comment: string | null;
 }
+
+export type OneCDivisionWorksheetChangeItem = OneCDivisionWorksheetItem & {
+  manager_worksheet_id: number;
+};
 
 export interface OneCDivisionWorksheetsPage {
   items: OneCDivisionWorksheetItem[];
@@ -1289,7 +1292,7 @@ export interface OneCDivisionWorksheetChangeEvent {
   manager_worksheet_id: number;
   source_key: string;
   changed_at: string;
-  item: OneCDivisionWorksheetItem | null;
+  item: OneCDivisionWorksheetChangeItem | null;
 }
 
 export interface OneCDivisionWorksheetChangesPage {
