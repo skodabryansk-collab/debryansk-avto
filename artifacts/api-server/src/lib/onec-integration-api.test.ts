@@ -610,7 +610,6 @@ test("1C v2 creates one integration worksheet per unique organization and depart
         items: Array<{
           id: number;
           source_key: string;
-          manager_worksheet_id: number;
           organization_code: string;
           department_code: string;
           brand_names: string[];
@@ -620,8 +619,9 @@ test("1C v2 creates one integration worksheet per unique organization and depart
         pending_count: number;
       };
     };
-    const cardItems = feedBody.data.items.filter(item => item.manager_worksheet_id === cardId);
+    const cardItems = feedBody.data.items.filter(item => item.source_key.startsWith(`${cardId}:division:`));
     assert.equal(cardItems.length, 2);
+    assert.equal(Object.hasOwn(cardItems[0]!, "manager_worksheet_id"), false);
     assert.equal(new Set(cardItems.map(item => item.id)).size, 2);
     assert.equal(new Set(cardItems.map(item => item.source_key)).size, 2);
 
