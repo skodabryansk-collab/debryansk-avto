@@ -2149,11 +2149,10 @@ components:
             received_at: { type: string, format: date-time }
     OneCDivisionWorksheetItem:
       type: object
-      required: [id, source_key, manager_worksheet_id, created_at, manager_id, manager_name, organization_code, department_code, brand_names, client_name, client_phone, client_gender, needs, current_cars, commercial_offer, payment_method, comment]
+      required: [id, source_key, created_at, manager_id, manager_name, organization_code, department_code, brand_names, client_name, client_phone, client_gender, needs, current_cars, commercial_offer, payment_method, comment]
       properties:
         id: { type: integer }
         source_key: { type: string }
-        manager_worksheet_id: { type: integer }
         created_at: { type: string, format: date-time }
         manager_id: { type: integer }
         manager_name: { type: ["string", "null"] }
@@ -2177,6 +2176,13 @@ components:
             - type: "null"
         payment_method: { type: ["string", "null"], enum: ["Кредит", "Лизинг", "Наличные / Безнал", null] }
         comment: { type: ["string", "null"] }
+    OneCDivisionWorksheetChangeItem:
+      allOf:
+        - $ref: "#/components/schemas/OneCDivisionWorksheetItem"
+        - type: object
+          required: [manager_worksheet_id]
+          properties:
+            manager_worksheet_id: { type: integer }
     OneCDivisionWorksheetsPage:
       type: object
       required: [items, next_cursor, has_more, pending_count]
@@ -2207,7 +2213,7 @@ components:
         changed_at: { type: string, format: date-time }
         item:
           oneOf:
-            - $ref: "#/components/schemas/OneCDivisionWorksheetItem"
+            - $ref: "#/components/schemas/OneCDivisionWorksheetChangeItem"
             - type: "null"
     OneCDivisionWorksheetChangesPage:
       type: object
