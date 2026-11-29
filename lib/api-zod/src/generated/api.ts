@@ -1081,7 +1081,6 @@ export const GetOneCDivisionWorksheetsResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.number(),
   "source_key": zod.string(),
-  "manager_worksheet_id": zod.number(),
   "created_at": zod.coerce.date(),
   "manager_id": zod.number(),
   "manager_name": zod.string().nullable(),
@@ -1154,7 +1153,7 @@ export const GetOneCDivisionWorksheetChangesQueryParams = zod.object({
   "limit": zod.coerce.number().min(1).max(getOneCDivisionWorksheetChangesQueryLimitMax).default(getOneCDivisionWorksheetChangesQueryLimitDefault)
 })
 
-export const getOneCDivisionWorksheetChangesResponseDataEventsItemItemOneNeedsItemPlannedPurchaseDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getOneCDivisionWorksheetChangesResponseDataEventsItemItemOneOneNeedsItemPlannedPurchaseDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 
 
 export const GetOneCDivisionWorksheetChangesResponse = zod.object({
@@ -1170,7 +1169,6 @@ export const GetOneCDivisionWorksheetChangesResponse = zod.object({
   "item": zod.union([zod.object({
   "id": zod.number(),
   "source_key": zod.string(),
-  "manager_worksheet_id": zod.number(),
   "created_at": zod.coerce.date(),
   "manager_id": zod.number(),
   "manager_name": zod.string().nullable(),
@@ -1185,7 +1183,7 @@ export const GetOneCDivisionWorksheetChangesResponse = zod.object({
   "model": zod.string().nullable(),
   "undecided": zod.boolean(),
   "budget_range": zod.union([zod.literal('Не указан'),zod.literal('до 2 млн'),zod.literal('2–3 млн'),zod.literal('3–5 млн'),zod.literal('5+ млн'),zod.literal(null)]).nullable(),
-  "planned_purchase_date": zod.string().regex(getOneCDivisionWorksheetChangesResponseDataEventsItemItemOneNeedsItemPlannedPurchaseDateRegExp).nullable(),
+  "planned_purchase_date": zod.string().regex(getOneCDivisionWorksheetChangesResponseDataEventsItemItemOneOneNeedsItemPlannedPurchaseDateRegExp).nullable(),
   "organization_code": zod.string().nullable(),
   "department_code": zod.string().nullable()
 })),
@@ -1218,7 +1216,9 @@ export const GetOneCDivisionWorksheetChangesResponse = zod.object({
 }),zod.null()]),
   "payment_method": zod.union([zod.literal('Кредит'),zod.literal('Лизинг'),zod.literal('Наличные / Безнал'),zod.literal(null)]).nullable(),
   "comment": zod.string().nullable()
-}),zod.null()])
+}).and(zod.object({
+  "manager_worksheet_id": zod.number()
+})),zod.null()])
 })),
   "next_cursor": zod.number(),
   "has_more": zod.boolean()
