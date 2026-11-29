@@ -115,6 +115,7 @@ export * from './oneCDivisionMetadataUpdateResponse';
 export * from './oneCDivisionMetadataUpdateResponseData';
 export * from './oneCDivisionWorksheetChangeEvent';
 export * from './oneCDivisionWorksheetChangeEventAction';
+export * from './oneCDivisionWorksheetChangeItem';
 export * from './oneCDivisionWorksheetChangesErrorResponse';
 export * from './oneCDivisionWorksheetChangesPage';
 export * from './oneCDivisionWorksheetChangesResponse';
