@@ -6,7 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { OneCDivisionWorksheetChangeEventAction } from './oneCDivisionWorksheetChangeEventAction';
-import type { OneCDivisionWorksheetItem } from './oneCDivisionWorksheetItem';
+import type { OneCDivisionWorksheetChangeItem } from './oneCDivisionWorksheetChangeItem';
 
 export interface OneCDivisionWorksheetChangeEvent {
   change_id: number;
@@ -15,5 +15,5 @@ export interface OneCDivisionWorksheetChangeEvent {
   manager_worksheet_id: number;
   source_key: string;
   changed_at: Date;
-  item: OneCDivisionWorksheetItem | null;
+  item: OneCDivisionWorksheetChangeItem | null;
 }
