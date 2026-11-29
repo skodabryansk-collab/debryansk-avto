@@ -233,7 +233,7 @@ router.get("/client-cards", async (req, res): Promise<void> => {
     const items = worksheets.flatMap(worksheet => {
       const card = cardById.get(worksheet.cardId);
       return card ? [buildDivisionItem(card, worksheet, mappings)] : [];
-    });
+    }).map(({ manager_worksheet_id: _managerWorksheetId, ...item }) => item);
 
     const nextCursor = worksheets.length ? worksheets[worksheets.length - 1]!.id : afterId;
     setRequestAudit(res, { nextCursor, itemCount: items.length, hasMore });
