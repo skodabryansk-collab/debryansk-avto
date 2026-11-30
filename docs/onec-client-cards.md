@@ -138,7 +138,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
         "department_code": "ЦБ000014",
         "brand_names": ["Haval Pro"],
         "client_name": "Иван Петров",
-        "client_phone": "+7 900 000-00-00",
+        "client_phone": "+7 (900) 1234567",
         "client_gender": "male",
         "needs": [
           {
@@ -146,7 +146,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
             "model": "H7",
             "undecided": false,
             "budget_range": "2–3 млн",
-            "planned_purchase_date": "2026-12-15",
+            "planned_purchase_date": "2026-12-15T00:00:00.000Z",
             "organization_code": "ЦБ000004",
             "department_code": "ЦБ000014"
           }
@@ -199,7 +199,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
         "department_code": "ЦБ000010",
         "brand_names": ["Tenet"],
         "client_name": "Иван Петров",
-        "client_phone": "+7 900 000-00-00",
+        "client_phone": "+7 (900) 1234567",
         "client_gender": "male",
         "needs": [
           {
@@ -207,7 +207,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
             "model": "A8",
             "undecided": false,
             "budget_range": "2–3 млн",
-            "planned_purchase_date": "2026-12-15",
+            "planned_purchase_date": "2026-12-15T00:00:00.000Z",
             "organization_code": "00001",
             "department_code": "ЦБ000010"
           }
@@ -227,7 +227,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
         "department_code": "ЦБ000018",
         "brand_names": ["Tenet Plus"],
         "client_name": "Иван Петров",
-        "client_phone": "+7 900 000-00-00",
+        "client_phone": "+7 (900) 1234567",
         "client_gender": "male",
         "needs": [
           {
@@ -235,7 +235,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
             "model": "L6",
             "undecided": false,
             "budget_range": "2–3 млн",
-            "planned_purchase_date": "2026-12-15",
+            "planned_purchase_date": "2026-12-15T00:00:00.000Z",
             "organization_code": "00001",
             "department_code": "ЦБ000018"
           }
@@ -272,7 +272,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
         "department_code": "ЦБ000015",
         "brand_names": ["Haval City"],
         "client_name": "Иван Петров",
-        "client_phone": "+7 900 000-00-00",
+        "client_phone": "+7 (900) 1234567",
         "client_gender": "male",
         "needs": [],
         "current_cars": [
@@ -317,7 +317,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
         "department_code": "ЦБ000013",
         "brand_names": ["JAECOO"],
         "client_name": "Иван Петров",
-        "client_phone": "+7 900 000-00-00",
+        "client_phone": "+7 (900) 1234567",
         "client_gender": "male",
         "needs": [
           {
@@ -371,7 +371,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
 | `department_code` | string | Код подразделения |
 | `brand_names` | string[] | Марки, объединённые по этой паре кодов |
 | `client_name` | string | Имя клиента |
-| `client_phone` | string | Телефон клиента |
+| `client_phone` | string | Телефон клиента в формате `+7 (900) 0000000` |
 | `client_gender` | `male`, `female` или `null` | Пол, если указан |
 | `payment_method` | string/null | `Кредит`, `Лизинг`, `Наличные / Безнал` или `null` |
 | `comment` | string/null | Комментарий менеджера |
@@ -386,7 +386,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
 | `model` | string/null | Модель или `null`, если она не выбрана |
 | `undecided` | boolean | Клиент ещё не определился |
 | `budget_range` | string/null | `Не указан`, `до 2 млн`, `2–3 млн`, `3–5 млн`, `5+ млн` или `null` |
-| `planned_purchase_date` | `YYYY-MM-DD`/null | Планируемая дата покупки, необязательная |
+| `planned_purchase_date` | ISO 8601 UTC/null | Планируемая дата покупки; дата из календаря передаётся как `YYYY-MM-DDT00:00:00.000Z`, необязательное поле |
 | `organization_code` | string/null | Код организации потребности |
 | `department_code` | string/null | Код подразделения потребности |
 
