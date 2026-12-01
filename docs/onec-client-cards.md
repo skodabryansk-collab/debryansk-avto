@@ -146,6 +146,8 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
             "model": "H7",
             "undecided": false,
             "budget_range": "2–3 млн",
+            "budget_min": 2000000,
+            "budget_max": 3000000,
             "planned_purchase_date": "2026-12-15T00:00:00.000Z",
             "organization_code": "ЦБ000004",
             "department_code": "ЦБ000014"
@@ -207,6 +209,8 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
             "model": "A8",
             "undecided": false,
             "budget_range": "2–3 млн",
+            "budget_min": 2000000,
+            "budget_max": 3000000,
             "planned_purchase_date": "2026-12-15T00:00:00.000Z",
             "organization_code": "00001",
             "department_code": "ЦБ000010"
@@ -235,6 +239,8 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
             "model": "L6",
             "undecided": false,
             "budget_range": "2–3 млн",
+            "budget_min": 2000000,
+            "budget_max": 3000000,
             "planned_purchase_date": "2026-12-15T00:00:00.000Z",
             "organization_code": "00001",
             "department_code": "ЦБ000018"
@@ -325,6 +331,8 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
             "model": "J7",
             "undecided": false,
             "budget_range": "2–3 млн",
+            "budget_min": 2000000,
+            "budget_max": 3000000,
             "planned_purchase_date": null,
             "organization_code": "ЦБ000005",
             "department_code": "ЦБ000013"
@@ -386,9 +394,23 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
 | `model` | string/null | Модель или `null`, если она не выбрана |
 | `undecided` | boolean | Клиент ещё не определился |
 | `budget_range` | string/null | `Не указан`, `до 2 млн`, `2–3 млн`, `3–5 млн`, `5+ млн` или `null` |
+| `budget_min` | integer/null | Нижняя граница в рублях. JSON-число без разделителей разрядов; `null`, если бюджет не указан |
+| `budget_max` | integer/null | Верхняя граница в рублях. JSON-число без разделителей разрядов; `null` для `5+ млн` и неуказанного бюджета |
 | `planned_purchase_date` | ISO 8601 UTC/null | Планируемая дата покупки; дата из календаря передаётся как `YYYY-MM-DDT00:00:00.000Z`, необязательное поле |
 | `organization_code` | string/null | Код организации потребности |
 | `department_code` | string/null | Код подразделения потребности |
+
+`budget_range` сохраняет выбранный в форме текстовый диапазон, а `budget_min` и `budget_max` передают его границы числами:
+
+| `budget_range` | `budget_min` | `budget_max` |
+|---|---:|---:|
+| `Не указан` | `null` | `null` |
+| `до 2 млн` | `0` | `2000000` |
+| `2–3 млн` | `2000000` | `3000000` |
+| `3–5 млн` | `3000000` | `5000000` |
+| `5+ млн` | `5000000` | `null` |
+
+Значения передаются как JSON numbers, не как отформатированные строки: например, `2000000`, а не `"2 000 000"`.
 
 ### Текущие автомобили `current_cars[]`
 
@@ -440,9 +462,12 @@ Content-Type: application/json
 
 ```json
 {
-  "worksheet_status": "Создан"
+  "worksheet_status": "Создан",
+  "status_changed_at": "2026-11-29T10:05:00.000Z"
 }
 ```
+
+При каждой смене статуса включайте `status_changed_at` — дату и время установки статуса в 1С. Формат — ISO 8601 UTC с суффиксом `Z`, например `2026-11-29T10:05:00.000Z`. Не передавайте локальное время без часового пояса. Это время бизнес-события в 1С, а не время получения запроса сервером.
 
 Доступные значения `worksheet_status`:
 
@@ -459,6 +484,7 @@ Content-Type: application/json
 ```json
 {
   "worksheet_status": "Архив",
+  "status_changed_at": "2026-11-29T10:05:00.000Z",
   "archive_reason": "Клиент отказался от покупки"
 }
 ```
@@ -468,9 +494,10 @@ Content-Type: application/json
 | Поле | Тип | Ограничение |
 |---|---|---|
 | `dealer_manager` | string/null | Имя менеджера ДЦ, максимум 160 символов |
+| `status_changed_at` | ISO 8601 UTC string/null | Время последней смены статуса в 1С. Отправляйте вместе с `worksheet_status`; поле можно опустить, если статус не менялся |
 | `archive_reason` | string/null | Причина архива, максимум 1000 символов |
 
-В теле нужно передать хотя бы одно поле: `dealer_manager`, `worksheet_status` или `archive_reason`. Неуказанные поля не меняются; `null` или пустая строка очищает соответствующее поле. Очистка `worksheet_status` возвращает активную запись в ленту новых.
+В теле нужно передать хотя бы одно поле: `dealer_manager`, `worksheet_status`, `status_changed_at` или `archive_reason`. Неуказанные поля не меняются; `null` или пустая строка очищает соответствующее поле. Очистка `worksheet_status` возвращает активную запись в ленту новых.
 
 Успешный ответ:
 
@@ -482,8 +509,9 @@ Content-Type: application/json
     "manager_worksheet_id": 88,
     "dealer_manager": null,
     "worksheet_status": "Создан",
+    "status_changed_at": "2026-11-29T10:05:00.000Z",
     "archive_reason": null,
-    "received_at": "2026-11-29T10:05:00.000Z"
+    "received_at": "2026-11-29T10:05:01.000Z"
   }
 }
 ```
@@ -541,7 +569,7 @@ GET /api/integrations/1c/v2/client-cards/changes?after_change_id=<последн
 |---:|---|---|
 | `400` | `invalid_query` | `limit`, `after_id` или `after_change_id` |
 | `400` | `invalid_worksheet_id` | Положительный `id` интеграционной записи в URL |
-| `400` | `invalid_update` | Тело `PATCH`: допустимые поля и хотя бы одно переданное поле |
+| `400` | `invalid_update` | Тело `PATCH`: допустимые поля, хотя бы одно поле или некорректный `status_changed_at` (ожидается ISO 8601 UTC с `Z`) |
 | `400` | `archive_reason_required` | Для статуса `Архив` нужна непустая `archive_reason` |
 | `401` | `unauthorized` | Bearer-токен |
 | `404` | `worksheet_not_found` | Существует ли активная интеграционная запись с указанным `id` |
