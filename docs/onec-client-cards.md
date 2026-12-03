@@ -132,6 +132,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
         "id": 101,
         "source_key": "example:division:haval-pro",
         "created_at": "2026-11-29T10:00:00.000Z",
+        "visit_date": "2026-12-15T00:00:00.000Z",
         "manager_id": 50,
         "manager_name": "Иванов Иван",
         "organization_code": "ЦБ000004",
@@ -195,6 +196,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
         "id": 201,
         "source_key": "example:division:tenet",
         "created_at": "2026-11-29T10:00:00.000Z",
+        "visit_date": "2026-12-15T00:00:00.000Z",
         "manager_id": 50,
         "manager_name": "Иванов Иван",
         "organization_code": "00001",
@@ -225,6 +227,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
         "id": 202,
         "source_key": "example:division:tenet-plus",
         "created_at": "2026-11-29T10:00:00.000Z",
+        "visit_date": "2026-12-15T00:00:00.000Z",
         "manager_id": 50,
         "manager_name": "Иванов Иван",
         "organization_code": "00001",
@@ -272,6 +275,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
         "id": 301,
         "source_key": "example:division:haval-city",
         "created_at": "2026-11-29T10:00:00.000Z",
+        "visit_date": "2026-12-15T00:00:00.000Z",
         "manager_id": 50,
         "manager_name": "Иванов Иван",
         "organization_code": "00001",
@@ -317,6 +321,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
         "id": 302,
         "source_key": "example:division:jaecoo",
         "created_at": "2026-11-29T10:00:00.000Z",
+        "visit_date": "2026-12-15T00:00:00.000Z",
         "manager_id": 50,
         "manager_name": "Иванов Иван",
         "organization_code": "ЦБ000005",
@@ -373,6 +378,7 @@ curl --get 'https://debryansk-auto.ru/api/integrations/1c/v2/client-cards' \
 | `id` | integer | Уникальный ID интеграционной записи; передаётся в URL обратного `PATCH` |
 | `source_key` | string | Стабильный ключ для идемпотентного upsert; используйте целиком, не разбирайте |
 | `created_at` | datetime | Дата создания в ISO 8601 UTC |
+| `visit_date` | ISO 8601 UTC/null | Дата визита в ДЦ из анкеты; необязательная календарная дата передаётся как `YYYY-MM-DDT00:00:00.000Z` |
 | `manager_id` | integer | ID менеджера портала |
 | `manager_name` | string/null | Имя менеджера портала |
 | `organization_code` | string | Код организации |
