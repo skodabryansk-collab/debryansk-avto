@@ -11,6 +11,7 @@ export interface VehicleSpecRecord {
   model_year: string;
   production_year: string;
   trim_name_ru: string;
+  variant_key?: string;
   scope: string;
   spec_key: string;
   label_ru: string;
@@ -26,6 +27,21 @@ export interface VehicleTagActiveRow {
   enginePower: number | null;
   driveType: string | null;
   bodyType: string | null;
+}
+
+export function extractVehicleTagGearbox(modification: string | null, complectation: string | null): string {
+  const source = [modification, complectation].filter(Boolean).join(" ");
+  if (!source) return "";
+
+  const numberedMatch = source.match(
+    /(?<![\d.,])\b\d{1,2}\s*(?:DCT|DSG|CVT|AMT|AT|MT|РКП|АКПП|МКПП)\b/i,
+  );
+  if (numberedMatch) return numberedMatch[0].trim();
+
+  const match = source.match(
+    /\b(?:DCT|DSG|CVT|AMT|AT|MT|РКП|АКПП|МКПП)\b|\bробот(?:изированная)?\b|\bвариатор\b|\bавтомат(?:ическая)?\b|\bмеханика\b/i,
+  );
+  return match?.[0]?.trim() ?? "";
 }
 
 interface EnrichmentInput {
@@ -139,8 +155,14 @@ function normalizeBrandForSpecLookup(value: string): string {
   const brandKey = normalizeKey(value);
   // The live inventory labels Haval as "Haval City", while the source
   // specification files and normalized dataset use the manufacturer name.
-  if (brandKey === "havalcity") return "haval";
+  if (brandKey === "havalcity" || brandKey === "havalpro") return "haval";
   return brandKey;
+}
+
+function normalizeModelForSpecLookup(value: string): string {
+  const compact = value.trim().toLocaleLowerCase("ru-RU").replace(/\s+/g, "");
+  if (compact === "x70+" || compact === "x70plus") return "x70plus";
+  return normalizeKey(value);
 }
 
 const INVALID_BODY_TYPE_VALUES = new Set([
@@ -164,7 +186,23 @@ function chooseApplicableYearRows(rows: VehicleSpecRecord[], year: number | null
 
   const expected = String(year);
   const exactRows = yearRows.filter(row => row.model_year === expected || row.production_year === expected);
-  return exactRows.length ? exactRows : yearlessRows;
+  if (!exactRows.length) return yearlessRows;
+
+  const exactKeys = new Set(exactRows.map(row => [
+    normalizeKey(row.trim_name_ru),
+    row.scope,
+    row.spec_key,
+    normalizeKey(row.variant_key ?? ""),
+  ].join("\u241f")));
+  return [
+    ...yearlessRows.filter(row => !exactKeys.has([
+      normalizeKey(row.trim_name_ru),
+      row.scope,
+      row.spec_key,
+      normalizeKey(row.variant_key ?? ""),
+    ].join("\u241f"))),
+    ...exactRows,
+  ];
 }
 
 function getApplicableRecords(
@@ -174,12 +212,104 @@ function getApplicableRecords(
   year: number | null,
 ): VehicleSpecRecord[] {
   const brandKey = normalizeBrandForSpecLookup(brand);
-  const modelKey = normalizeKey(model);
+  const modelKey = normalizeModelForSpecLookup(model);
   const matches = records.filter(record =>
     normalizeBrandForSpecLookup(record.source_brand_label) === brandKey
-    && normalizeKey(record.model) === modelKey,
+    && normalizeModelForSpecLookup(record.model) === modelKey,
   );
   return chooseApplicableYearRows(matches, year);
+}
+
+function getSourceModelForRow(model: string, brand: string, activeRow: VehicleTagActiveRow): string {
+  if (
+    normalizeBrandForSpecLookup(brand) === "jetour"
+    && normalizeModelForSpecLookup(model) === "t1"
+    && /hyb|phev|гибрид/i.test(activeRow.modification ?? "")
+  ) {
+    return "T1 i-DM";
+  }
+  return model;
+}
+
+function getGearboxKind(value: string | null | undefined): "manual" | "automatic" | null {
+  if (!value) return null;
+  const isManual = /(?:^|[^a-z])(?:\d{1,2})?mt(?:[^a-z]|$)|механическ|мкпп/i.test(value)
+    && !/\bamt\b/i.test(value);
+  if (isManual) {
+    return "manual";
+  }
+  if (/(?:^|[^a-z])(?:\d{1,2})?(?:dct|dsg|cvt|amt|at)(?:[^a-z]|$)|акпп|ркпп|робот|вариатор|автомат/i.test(value)) {
+    return "automatic";
+  }
+  return null;
+}
+
+function getDriveFamily(value: string | null | undefined): "front" | "all" | "rear" | null {
+  if (!value) return null;
+  if (/\b(?:4wd|awd|4x4)\b|полный/i.test(value)) return "all";
+  if (/\b(?:2wd|fwd)\b|передний/i.test(value)) return "front";
+  if (/\brwd\b|задний/i.test(value)) return "rear";
+  return null;
+}
+
+function getVariantPower(variantKey: string): number | null {
+  const match = variantKey.match(/(\d{2,3})\s*(?:л\.?\s*с\.?|hp)(?=\s|$|[·,])/i);
+  return match ? Number(match[1]) : null;
+}
+
+function getVariantDisplacement(variantKey: string): number | null {
+  const match = variantKey.match(/(?:^|[^0-9])(\d(?:[.,]\d{1,2})?)\s*(?:t|tgdi|d|hyb)\b/i);
+  return match ? Number(match[1]!.replace(",", ".")) : null;
+}
+
+function normalizeDisplacement(value: number): number {
+  return value > 100 ? value / 1000 : value;
+}
+
+function matchVariantKey(
+  record: VehicleSpecRecord,
+  activeRow: VehicleTagActiveRow,
+): { matches: boolean; specificMatch: boolean } {
+  const variantKey = record.variant_key?.trim() ?? "";
+  if (!variantKey) return { matches: true, specificMatch: false };
+
+  let specificMatch = false;
+  const variantPower = getVariantPower(variantKey);
+  if (variantPower != null && activeRow.enginePower != null) {
+    if (variantPower !== activeRow.enginePower) return { matches: false, specificMatch: false };
+    specificMatch = true;
+  }
+
+  const variantDisplacement = getVariantDisplacement(variantKey);
+  if (variantDisplacement != null && activeRow.engineVolume != null) {
+    const activeDisplacement = normalizeDisplacement(activeRow.engineVolume);
+    if (Math.abs(variantDisplacement - activeDisplacement) > 0.08) {
+      return { matches: false, specificMatch: false };
+    }
+    specificMatch = true;
+  }
+
+  const activeDrive = getDriveFamily(activeRow.driveType)
+    ?? getDriveFamily(activeRow.modification);
+  const variantDrive = getDriveFamily(variantKey);
+  if (activeDrive && variantDrive) {
+    if (activeDrive !== variantDrive) return { matches: false, specificMatch: false };
+    specificMatch = true;
+  }
+
+  const activeGearboxKind = getGearboxKind(activeRow.modification);
+  const variantGearboxKind = getGearboxKind(variantKey);
+  if (activeGearboxKind && variantGearboxKind && activeGearboxKind !== variantGearboxKind) {
+    return { matches: false, specificMatch: false };
+  }
+
+  return { matches: true, specificMatch };
+}
+
+function normalizeTrimKey(value: string): string {
+  return normalizeKey(value
+    .replace(/\(\s*(?:19|20)\d{2}\s*\)/g, " ")
+    .replace(/\s+(?:AT|MT|DCT|CVT|AMT)\s*$/i, " "));
 }
 
 function getTrimRecordsForRow(
@@ -192,11 +322,11 @@ function getTrimRecordsForRow(
   const matched = new Set<string>();
 
   for (const candidate of candidates) {
-    const candidateKey = normalizeKey(candidate);
+    const candidateKey = normalizeTrimKey(candidate);
     if (!candidateKey) continue;
     const containsMultipleTrims = /[\/,;]/.test(candidate);
     for (const record of trimRecords) {
-      const trimKey = normalizeKey(record.trim_name_ru);
+      const trimKey = normalizeTrimKey(record.trim_name_ru);
       if (
         candidateKey === trimKey
         || (!containsMultipleTrims && trimKey.length >= 4 && candidateKey.includes(trimKey))
@@ -206,10 +336,19 @@ function getTrimRecordsForRow(
     }
   }
 
-  // A composite or ambiguous live trim must not be assigned arbitrary source data.
-  if (matched.size !== 1) return [];
-  const onlyTrim = matched.values().next().value;
-  return trimRecords.filter(record => normalizeKey(record.trim_name_ru) === onlyTrim);
+  const compatible = trimRecords.filter(record => matchVariantKey(record, activeRow).matches);
+  // A composite live trim must not be assigned arbitrary source data.
+  if (matched.size > 1) return [];
+  if (matched.size === 1) {
+    const onlyTrim = matched.values().next().value;
+    return compatible.filter(record => normalizeTrimKey(record.trim_name_ru) === onlyTrim);
+  }
+
+  // If the inventory feed omits a trim name, only use a price-list variant
+  // when engine, displacement, or drive data identifies it unambiguously.
+  return compatible.some(record => matchVariantKey(record, activeRow).specificMatch)
+    ? compatible
+    : [];
 }
 
 function formatDisplacement(value: string): string {
@@ -219,17 +358,27 @@ function formatDisplacement(value: string): string {
   return `${liters.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} л`;
 }
 
+function isGenericGearboxCode(value: string): boolean {
+  return new Set(["dct", "dsg", "cvt", "amt", "at", "mt", "ркп", "акпп", "мкпп"])
+    .has(normalizeKey(value));
+}
+
 function getEnrichedVariant(
   variant: VehicleTagVariant,
   activeRow: VehicleTagActiveRow,
   allRecords: VehicleSpecRecord[],
 ): VehicleTagVariant {
   const trimRecords = getTrimRecordsForRow(allRecords, activeRow);
-  const modelRecords = allRecords.filter(record => record.scope === "model");
+  const modelRecords = allRecords.filter(record =>
+    record.scope === "model" && matchVariantKey(record, activeRow).matches,
+  );
   const uniqueValue = (keys: string[]): string => {
     for (const key of keys) {
       const trimValues = trimRecords.filter(record => record.spec_key === key);
-      const source = trimValues.length ? trimValues : modelRecords.filter(record => record.spec_key === key);
+      const modelValues = modelRecords.filter(record => record.spec_key === key);
+      const scopedValues = trimValues.length ? trimValues : modelValues;
+      const exactVariantValues = scopedValues.filter(record => Boolean(record.variant_key?.trim()));
+      const source = exactVariantValues.length ? exactVariantValues : scopedValues;
       const values = Array.from(new Set(source.map(record =>
         `${record.value}${record.unit ? ` ${record.unit}` : ""}`.trim(),
       )));
@@ -247,6 +396,7 @@ function getEnrichedVariant(
     ? formatDisplacement(displacementRaw.replace(/\s*(?:см³|см3|л)\s*$/i, ""))
     : "";
   const power = uniqueValue(["max_power_hp"]);
+  const sourceGearbox = uniqueValue(["transmission"]);
   const engine = [
     fuel,
     displacement,
@@ -256,7 +406,9 @@ function getEnrichedVariant(
   return {
     ...variant,
     engine: variant.engine || engine || uniqueValue(["engine_type"]),
-    gearbox: variant.gearbox || uniqueValue(["transmission"]),
+    gearbox: isGenericGearboxCode(variant.gearbox)
+      ? sourceGearbox || variant.gearbox
+      : variant.gearbox || sourceGearbox,
     drive: variant.drive || uniqueValue(["drive_type", "drivetrain"]),
   };
 }
@@ -345,14 +497,43 @@ export function enrichVehicleTagData(input: EnrichmentInput): EnrichmentResult {
   const applicable = getApplicableRecords(input.records, input.brand, input.model, input.year);
   const variants = input.variants.map((variant, index) => {
     const row = input.activeRows[index];
-    return row ? getEnrichedVariant(variant, row, applicable) : variant;
+    if (!row) return variant;
+    const sourceModel = getSourceModelForRow(input.model, input.brand, row);
+    const rowApplicable = sourceModel === input.model
+      ? applicable
+      : getApplicableRecords(input.records, input.brand, sourceModel, input.year);
+    return getEnrichedVariant(variant, row, rowApplicable);
   });
-  const additionalSpecs = buildMissingSpecs(applicable, input.activeRows, input.activeSpecs);
+  const gearboxSpecs = input.activeSpecs.filter(spec =>
+    ["коробкапередач", "коробкипередач"].includes(normalizeKey(spec.label)),
+  );
+  const gearboxValues = Array.from(new Set(variants
+    .map(variant => variant.gearbox.trim())
+    .filter(Boolean)));
+  const activeSpecs = input.activeSpecs.filter(spec =>
+    !["коробкапередач", "коробкипередач"].includes(normalizeKey(spec.label)),
+  );
+  if (gearboxValues.length) {
+    const originalIndex = input.activeSpecs.findIndex(spec =>
+      ["коробкапередач", "коробкипередач"].includes(normalizeKey(spec.label)),
+    );
+    const insertAt = originalIndex >= 0
+      ? Math.min(originalIndex, activeSpecs.length)
+      : Math.min(1, activeSpecs.length);
+    activeSpecs.splice(insertAt, 0, {
+      label: gearboxSpecs[0]?.label ?? "Коробки передач",
+      value: gearboxValues.join(", "),
+    });
+  } else {
+    activeSpecs.push(...gearboxSpecs);
+  }
+
+  const additionalSpecs = buildMissingSpecs(applicable, input.activeRows, activeSpecs);
   const maxSpecCount = 8;
 
   return {
     variants,
-    specs: [...input.activeSpecs, ...additionalSpecs].slice(0, maxSpecCount),
+    specs: [...activeSpecs, ...additionalSpecs].slice(0, maxSpecCount),
   };
 }
 
