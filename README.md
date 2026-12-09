@@ -496,7 +496,8 @@ URL: `/manager/login`, `/manager/quotes`, `/manager/profile`
 
 ### 1С — рабочие листы менеджеров
 
-- 1С опрашивает `GET /api/integrations/1c/v1/client-cards` по курсору
+- 1С получает список активных менеджеров через `GET /api/integrations/1c/v2/managers`
+- Рабочие листы передаются через `GET /api/integrations/1c/v2/client-cards`
 - Авторизация отдельным Bearer-токеном `ONEC_CLIENT_CARDS_TOKEN`
 - Локация марки используется как организация, марка — как подразделение
 - Порядок настройки, поля и обработка ошибок: [`docs/onec-client-cards.md`](docs/onec-client-cards.md)
