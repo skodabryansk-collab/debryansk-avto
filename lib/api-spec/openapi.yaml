@@ -11,6 +11,54 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /news/announcement:
+    get:
+      operationId: getNewsAnnouncement
+      summary: Get the currently active news announcement for an exact page path
+      description: Returns null when there is no published announcement for the requested path within its configured active period.
+      parameters:
+        - name: path
+          in: query
+          required: true
+          description: Exact site path, such as /, /cars, or /brands/haval-city. Trailing slashes are ignored.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+      responses:
+        "200":
+          description: Current announcement for the requested page, if one is active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewsAnnouncementResponse"
+        "500":
+          description: Failed to load the current announcement
+  /admin/client-card-report:
+    get:
+      operationId: getAdminClientCardReport
+      summary: Get administrator-only client card activity and 1C worksheet status aggregates
+      security:
+        - adminSessionToken: []
+      parameters:
+        - name: heatmapPeriod
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [7d, 30d, month]
+            default: 30d
+      responses:
+        "200":
+          description: Client card report aggregates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientCardReportResponse"
+        "400":
+          description: Invalid heatmap period
+        "401":
+          description: Administrator authentication required
   /cars/image-thumbnail:
     get:
       operationId: getCarImageThumbnail
@@ -340,6 +388,23 @@ paths:
           in: query
           required: false
           schema: { type: integer, minimum: 1 }
+        - name: brand
+          in: query
+          required: false
+          description: Partial brand match across client needs, offer and active 1C worksheet brands
+          schema: { type: string, maxLength: 180 }
+        - name: departmentCode
+          in: query
+          required: false
+          description: Exact 1C department code mapped to one or more linked brands
+          schema: { type: string, maxLength: 180 }
+        - name: status
+          in: query
+          required: false
+          description: Current status of any active 1C worksheet associated with the client card
+          schema:
+            type: string
+            enum: [awaiting_1c, Создан, В работе, Проверка перед закрытием, Архив, Завершен]
         - name: page
           in: query
           required: false
@@ -432,6 +497,38 @@ paths:
                 $ref: "#/components/schemas/OneCClientCardsErrorResponse"
         "500":
           description: Internal error while reading the worksheet feed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OneCClientCardsErrorResponse"
+  /integrations/1c/v2/managers:
+    get:
+      operationId: getOneCManagers
+      summary: Get active manager IDs and full names
+      description: Returns only the ID and full name of each active portal manager, sorted by full name. Inactive accounts and the service administrator account are excluded.
+      security:
+        - oneCClientCardsToken: []
+      responses:
+        "200":
+          description: Active portal managers
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OneCManagersResponse"
+        "401":
+          description: Missing or invalid dedicated 1C token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OneCClientCardsErrorResponse"
+        "503":
+          description: The 1C token is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OneCClientCardsErrorResponse"
+        "500":
+          description: Internal error while reading the manager list
           content:
             application/json:
               schema:
@@ -581,7 +678,8 @@ paths:
       summary: Send manager and worksheet status for one division record
       description: >
         `id` is the division integration worksheet ID, not the manager worksheet ID.
-        Status and archive reason are saved independently for this organization/department pair.
+        Status, its ISO 8601 UTC change timestamp, and archive reason are saved independently
+        for this organization/department pair.
       security:
         - oneCClientCardsToken: []
       parameters:
@@ -595,7 +693,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/OneCClientCardMetadataUpdate"
+              $ref: "#/components/schemas/OneCDivisionWorksheetMetadataUpdate"
       responses:
         "200":
           description: 1C data stored for the division worksheet
@@ -950,6 +1048,19 @@ paths:
                 $ref: "#/components/schemas/ManagerClientCardManagersResponse"
         "401":
           description: Manager authentication required
+  /manager/client-cards/departments:
+    get:
+      operationId: listManagerClientCardDepartments
+      summary: List confirmed 1C departments mapped to location brands
+      responses:
+        "200":
+          description: Department options with all brands sharing each 1C code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagerClientCardDepartmentsResponse"
+        "401":
+          description: Manager authentication required
   /manager/client-cards/needs/brands:
     get:
       operationId: listManagerClientNeedsBrands
@@ -1162,6 +1273,30 @@ components:
       bearerFormat: JWT
       description: Administrator session token
   schemas:
+    NewsAnnouncement:
+      type: object
+      required: [id, title, slug, announcementPath, startsAt, endsAt]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        excerpt: { type: [string, "null"] }
+        category: { type: [string, "null"] }
+        image: { type: [string, "null"] }
+        imageMobile: { type: [string, "null"] }
+        slug: { type: string }
+        announcementPath: { type: string }
+        publishedAt: { type: string, format: date-time }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    NewsAnnouncementResponse:
+      type: object
+      required: [ok, data]
+      properties:
+        ok: { type: boolean }
+        data:
+          anyOf:
+            - $ref: "#/components/schemas/NewsAnnouncement"
+            - type: "null"
     AiImageModelCatalogue:
       type: object
       required: [ok, data]
@@ -1637,9 +1772,25 @@ components:
             - $ref: "#/components/schemas/ManagerClientCarSnapshot"
             - type: "null"
         tradeInPlan: { type: ["string", "null"], enum: ["Да", "Нет", "Пока не решил", null] }
+    ManagerClientCurrentCarResponse:
+      type: object
+      required: [brand, model, year, mileage, generation, bodyType, ownersCount, snapshot, tradeInPlan]
+      properties:
+        brand: { type: ["string", "null"] }
+        model: { type: ["string", "null"] }
+        year: { type: ["integer", "null"] }
+        mileage: { type: ["integer", "null"] }
+        generation: { type: ["string", "null"] }
+        bodyType: { type: ["string", "null"] }
+        ownersCount: { type: ["string", "null"], enum: ["1", "2", "3", "4+", null] }
+        snapshot:
+          oneOf:
+            - $ref: "#/components/schemas/ManagerClientCarSnapshot"
+            - type: "null"
+        tradeInPlan: { type: ["string", "null"], enum: ["Да", "Нет", "Пока не решил", null] }
     ManagerClientCardOneCWorksheet:
       type: object
-      required: [id, sourceKey, organizationCode, departmentCode, brandNames, dealerManager, worksheetStatus, archiveReason, onecUpdatedAt]
+      required: [id, sourceKey, organizationCode, departmentCode, brandNames, dealerManager, worksheetStatus, statusChangedAt, archiveReason, onecUpdatedAt]
       properties:
         id: { type: integer }
         sourceKey: { type: string }
@@ -1650,18 +1801,21 @@ components:
           items: { type: string }
         dealerManager: { type: ["string", "null"] }
         worksheetStatus: { type: ["string", "null"] }
+        statusChangedAt: { type: ["string", "null"], format: date-time }
         archiveReason: { type: ["string", "null"] }
         onecUpdatedAt: { type: ["string", "null"], format: date-time }
     ManagerClientCard:
       type: object
-      required: [id, managerId, managerName, clientName, clientPhone, clientGender, desiredBrand, desiredModel, desiredVehicleUndecided, budgetRange, currentCar, currentCarBrand, currentCarModel, currentCarYear, currentCarMileage, currentCarGeneration, currentCarBodyType, currentCarOwnersCount, currentCarSnapshot, tradeInPlan, needs, currentCars, commercialBrand, commercialModel, commercialCarId, commercialCarSnapshot, paymentMethod, comment, onecDealerManager, onecWorksheetStatus, onecArchiveReason, onecUpdatedAt, onecWorksheets, createdAt, updatedAt]
+      required: [id, managerId, managerName, canEdit, clientName, clientPhone, clientGender, visitDate, desiredBrand, desiredModel, desiredVehicleUndecided, budgetRange, currentCar, currentCarBrand, currentCarModel, currentCarYear, currentCarMileage, currentCarGeneration, currentCarBodyType, currentCarOwnersCount, currentCarSnapshot, tradeInPlan, needs, currentCars, commercialBrand, commercialModel, commercialCarId, commercialCarSnapshot, paymentMethod, comment, onecDealerManager, onecWorksheetStatus, onecArchiveReason, onecUpdatedAt, onecWorksheets, createdAt, updatedAt]
       properties:
         id: { type: integer }
         managerId: { type: integer }
         managerName: { type: ["string", "null"] }
+        canEdit: { type: boolean }
         clientName: { type: string }
         clientPhone: { type: string }
         clientGender: { type: ["string", "null"], enum: [male, female, null] }
+        visitDate: { type: ["string", "null"], pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Optional dealership visit calendar date, YYYY-MM-DD" }
         desiredBrand: { type: ["string", "null"] }
         desiredModel: { type: ["string", "null"] }
         desiredVehicleUndecided: { type: boolean }
@@ -1684,7 +1838,7 @@ components:
           items: { $ref: "#/components/schemas/ManagerClientNeed" }
         currentCars:
           type: array
-          items: { $ref: "#/components/schemas/ManagerClientCurrentCar" }
+          items: { $ref: "#/components/schemas/ManagerClientCurrentCarResponse" }
         commercialBrand: { type: ["string", "null"] }
         commercialModel: { type: ["string", "null"] }
         commercialCarId: { type: ["integer", "null"] }
@@ -1731,6 +1885,7 @@ components:
         clientName: { type: string, minLength: 2, maxLength: 120 }
         clientPhone: { type: string, minLength: 10, maxLength: 40 }
         clientGender: { type: ["string", "null"], enum: [male, female, null] }
+        visitDate: { type: ["string", "null"], pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Optional dealership visit calendar date, YYYY-MM-DD" }
         desiredBrand: { type: ["string", "null"], maxLength: 180 }
         desiredModel: { type: ["string", "null"], maxLength: 180 }
         desiredVehicleUndecided: { type: boolean }
@@ -1815,6 +1970,23 @@ components:
         data:
           type: array
           items: { $ref: "#/components/schemas/ManagerClientCardManager" }
+    ManagerClientCardDepartment:
+      type: object
+      required: [departmentCode, label, brandNames]
+      properties:
+        departmentCode: { type: string }
+        label: { type: string }
+        brandNames:
+          type: array
+          items: { type: string }
+    ManagerClientCardDepartmentsResponse:
+      type: object
+      required: [ok, data]
+      properties:
+        ok: { type: boolean }
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/ManagerClientCardDepartment" }
     ManagerClientCardStringListResponse:
       type: object
       required: [ok, data]
@@ -1823,6 +1995,69 @@ components:
         data:
           type: array
           items: { type: string }
+    ClientCardReportResponse:
+      type: object
+      required: [ok, todayCount, monthToDateCount, statusDistribution, heatmap, performers]
+      properties:
+        ok: { type: boolean }
+        todayCount:
+          type: integer
+          minimum: 0
+          description: Client cards created since midnight Europe/Moscow
+        monthToDateCount:
+          type: integer
+          minimum: 0
+          description: Client cards created since the start of the current month in Europe/Moscow
+        statusDistribution:
+          type: array
+          items:
+            type: object
+            required: [status, worksheetCount, uniqueCardCount]
+            properties:
+              status:
+                type: string
+                enum: [Ожидает ответа 1С, Создан, В работе, Проверка перед закрытием, Архив, Завершен]
+              worksheetCount: { type: integer, minimum: 0 }
+              uniqueCardCount: { type: integer, minimum: 0 }
+        performers:
+          type: array
+          description: Managers who created at least one client card in the selected period
+          items:
+            type: object
+            required: [managerId, managerName, cardCount]
+            properties:
+              managerId: { type: integer, minimum: 1 }
+              managerName: { type: string }
+              cardCount: { type: integer, minimum: 1 }
+        heatmap:
+          type: object
+          required: [period, timeZone, startAt, endAt, weekdayLabels, hours, cells, totalCards]
+          properties:
+            period:
+              type: string
+              enum: [7d, 30d, month]
+            timeZone:
+              type: string
+              enum: [Europe/Moscow]
+            startAt: { type: string, format: date-time }
+            endAt: { type: string, format: date-time }
+            weekdayLabels:
+              type: array
+              items: { type: string }
+            hours:
+              type: array
+              items: { type: integer, minimum: 10, maximum: 21 }
+            cells:
+              type: array
+              items:
+                type: object
+                required: [weekdayIndex, hour, count, average]
+                properties:
+                  weekdayIndex: { type: integer, minimum: 0, maximum: 6 }
+                  hour: { type: integer, minimum: 10, maximum: 21 }
+                  count: { type: integer, minimum: 0 }
+                  average: { type: number, minimum: 0 }
+            totalCards: { type: integer, minimum: 0 }
     ManagerClientCardInventoryItem:
       type: object
       required: [id, externalId, type, brand, model, year, modification, complectation, color, price, imageUrl, vin, dealer]
@@ -1954,13 +2189,15 @@ components:
         price: { type: ["number", "null"] }
     OneCClientNeed:
       type: object
-      required: [brand, model, undecided, budget_range, planned_purchase_date, organization_code, department_code]
+      required: [brand, model, undecided, budget_range, budget_min, budget_max, planned_purchase_date, organization_code, department_code]
       properties:
         brand: { type: ["string", "null"] }
         model: { type: ["string", "null"] }
         undecided: { type: boolean }
         budget_range: { type: ["string", "null"], enum: ["Не указан", "до 2 млн", "2–3 млн", "3–5 млн", "5+ млн", null] }
-        planned_purchase_date: { type: ["string", "null"], pattern: "^\\d{4}-\\d{2}-\\d{2}$" }
+        budget_min: { type: ["integer", "null"], minimum: 0, description: "Minimum budget in rubles, without formatting or spaces" }
+        budget_max: { type: ["integer", "null"], minimum: 0, description: "Maximum budget in rubles, without formatting or spaces; null means no upper limit or unspecified" }
+        planned_purchase_date: { type: ["string", "null"], format: date-time }
         organization_code: { type: ["string", "null"] }
         department_code: { type: ["string", "null"] }
     OneCClientCurrentCar:
@@ -2005,10 +2242,11 @@ components:
             - type: "null"
     OneCClientCardFeedItem:
       type: object
-      required: [id, created_at, manager_id, manager_name, organization_code, department_code, client_name, client_phone, client_gender, desired_brand, desired_model, desired_vehicle_undecided, budget_range, current_car, current_car_brand, current_car_model, current_car_year, current_car_mileage, current_car_generation, current_car_body_type, current_car_owners_count, trade_in_plan, commercial_brand, commercial_model, commercial_car_vin, commercial_car, needs, current_cars, commercial_offer, brand_records, payment_method, comment]
+      required: [id, created_at, visit_date, manager_id, manager_name, organization_code, department_code, client_name, client_phone, client_gender, desired_brand, desired_model, desired_vehicle_undecided, budget_range, current_car, current_car_brand, current_car_model, current_car_year, current_car_mileage, current_car_generation, current_car_body_type, current_car_owners_count, trade_in_plan, commercial_brand, commercial_model, commercial_car_vin, commercial_car, needs, current_cars, commercial_offer, brand_records, payment_method, comment]
       properties:
         id: { type: integer }
         created_at: { type: string, format: date-time }
+        visit_date: { type: ["string", "null"], format: date-time, description: "Optional dealership visit date, ISO 8601 UTC at 00:00:00.000Z" }
         manager_id: { type: integer }
         manager_name: { type: ["string", "null"] }
         organization_code: { type: string }
@@ -2133,6 +2371,19 @@ components:
           type: ["string", "null"]
           enum: [Создан, В работе, Проверка перед закрытием, Архив, Завершен, null]
         archive_reason: { type: ["string", "null"], maxLength: 1000 }
+    OneCDivisionWorksheetMetadataUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        dealer_manager: { type: ["string", "null"], maxLength: 160 }
+        worksheet_status:
+          type: ["string", "null"]
+          enum: [Создан, В работе, Проверка перед закрытием, Архив, Завершен, null]
+        status_changed_at:
+          type: ["string", "null"]
+          format: date-time
+          description: UTC ISO 8601 timestamp when the current 1C status was set; send with worksheet_status
+        archive_reason: { type: ["string", "null"], maxLength: 1000 }
     OneCClientCardMetadataUpdateResponse:
       type: object
       required: [ok, data]
@@ -2149,11 +2400,12 @@ components:
             received_at: { type: string, format: date-time }
     OneCDivisionWorksheetItem:
       type: object
-      required: [id, source_key, created_at, manager_id, manager_name, organization_code, department_code, brand_names, client_name, client_phone, client_gender, needs, current_cars, commercial_offer, payment_method, comment]
+      required: [id, source_key, created_at, visit_date, manager_id, manager_name, organization_code, department_code, brand_names, client_name, client_phone, client_gender, needs, current_cars, commercial_offer, payment_method, comment]
       properties:
         id: { type: integer }
         source_key: { type: string }
         created_at: { type: string, format: date-time }
+        visit_date: { type: ["string", "null"], format: date-time, description: "Optional dealership visit date, ISO 8601 UTC at 00:00:00.000Z" }
         manager_id: { type: integer }
         manager_name: { type: ["string", "null"] }
         organization_code: { type: string }
@@ -2201,6 +2453,20 @@ components:
       properties:
         ok: { type: boolean }
         data: { $ref: "#/components/schemas/OneCDivisionWorksheetsPage" }
+    OneCManager:
+      type: object
+      required: [id, full_name]
+      properties:
+        id: { type: integer, description: Portal manager ID }
+        full_name: { type: string, description: Manager full name }
+    OneCManagersResponse:
+      type: object
+      required: [ok, data]
+      properties:
+        ok: { type: boolean }
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/OneCManager" }
     OneCDivisionWorksheetChangeEvent:
       type: object
       required: [change_id, action, worksheet_id, manager_worksheet_id, source_key, changed_at, item]
@@ -2243,12 +2509,13 @@ components:
         ok: { type: boolean }
         data:
           type: object
-          required: [worksheet_id, manager_worksheet_id, dealer_manager, worksheet_status, archive_reason, received_at]
+          required: [worksheet_id, manager_worksheet_id, dealer_manager, worksheet_status, status_changed_at, archive_reason, received_at]
           properties:
             worksheet_id: { type: integer }
             manager_worksheet_id: { type: integer }
             dealer_manager: { type: ["string", "null"] }
             worksheet_status: { type: ["string", "null"] }
+            status_changed_at: { type: ["string", "null"], format: date-time }
             archive_reason: { type: ["string", "null"] }
             received_at: { type: string, format: date-time }
     HealthStatus:
