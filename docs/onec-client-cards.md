@@ -517,6 +517,20 @@ Content-Type: application/json
 
 При каждой смене статуса включайте `status_changed_at` — дату и время установки статуса в 1С. Формат — ISO 8601 UTC с суффиксом `Z`, например `2026-11-29T10:05:00.000Z`. Не передавайте локальное время без часового пояса. Это время бизнес-события в 1С, а не время получения запроса сервером.
 
+Когда статус листа — `В работе`, 1С может передавать фактические даты промежуточных этапов в том же `PATCH`: визит в дилерский центр, тест-драйв и заключение контракта. Для всех трёх полей используется формат ISO 8601 UTC с суффиксом `Z`.
+
+```json
+{
+  "worksheet_status": "В работе",
+  "status_changed_at": "2026-11-29T11:05:00.000Z",
+  "dealer_visit_at": "2026-11-29T12:00:00.000Z",
+  "test_drive_at": "2026-11-29T12:30:00.000Z",
+  "contract_at": "2026-11-29T13:15:00.000Z"
+}
+```
+
+`dealer_visit_at`, `test_drive_at` и `contract_at` — даты соответствующих этапов по данным 1С. Их можно передавать отдельно или вместе; пропущенное поле не меняется, `null` очищает сохранённую дату. Это даты фактических этапов, а не `visit_date` из новой записи: `visit_date` — запланированная дата визита, которую менеджер указал в рабочем листе.
+
 Доступные значения `worksheet_status`:
 
 | Значение | Значение для процесса |
@@ -543,9 +557,12 @@ Content-Type: application/json
 |---|---|---|
 | `dealer_manager` | string/null | Имя менеджера ДЦ, максимум 160 символов |
 | `status_changed_at` | ISO 8601 UTC string/null | Время последней смены статуса в 1С. Отправляйте вместе с `worksheet_status`; поле можно опустить, если статус не менялся |
+| `dealer_visit_at` | ISO 8601 UTC string/null | Дата этапа «Визит в ДЦ» |
+| `test_drive_at` | ISO 8601 UTC string/null | Дата этапа «Тест-драйв» |
+| `contract_at` | ISO 8601 UTC string/null | Дата этапа «Контракт» |
 | `archive_reason` | string/null | Причина архива, максимум 1000 символов |
 
-В теле нужно передать хотя бы одно поле: `dealer_manager`, `worksheet_status`, `status_changed_at` или `archive_reason`. Неуказанные поля не меняются; `null` или пустая строка очищает соответствующее поле. Очистка `worksheet_status` возвращает активную запись в ленту новых.
+В теле нужно передать хотя бы одно поле: `dealer_manager`, `worksheet_status`, `status_changed_at`, `dealer_visit_at`, `test_drive_at`, `contract_at` или `archive_reason`. Неуказанные поля не меняются; `null` или пустая строка очищает соответствующее поле. Очистка `worksheet_status` возвращает активную запись в ленту новых.
 
 Успешный ответ:
 
@@ -558,6 +575,9 @@ Content-Type: application/json
     "dealer_manager": null,
     "worksheet_status": "Создан",
     "status_changed_at": "2026-11-29T10:05:00.000Z",
+    "dealer_visit_at": null,
+    "test_drive_at": null,
+    "contract_at": null,
     "archive_reason": null,
     "received_at": "2026-11-29T10:05:01.000Z"
   }
@@ -617,7 +637,7 @@ GET /api/integrations/1c/v2/client-cards/changes?after_change_id=<последн
 |---:|---|---|
 | `400` | `invalid_query` | `limit`, `after_id` или `after_change_id` |
 | `400` | `invalid_worksheet_id` | Положительный `id` интеграционной записи в URL |
-| `400` | `invalid_update` | Тело `PATCH`: допустимые поля, хотя бы одно поле или некорректный `status_changed_at` (ожидается ISO 8601 UTC с `Z`) |
+| `400` | `invalid_update` | Тело `PATCH`: допустимые поля, хотя бы одно поле или некорректная дата в `status_changed_at`, `dealer_visit_at`, `test_drive_at` или `contract_at` (ожидается ISO 8601 UTC с `Z`) |
 | `400` | `archive_reason_required` | Для статуса `Архив` нужна непустая `archive_reason` |
 | `401` | `unauthorized` | Bearer-токен |
 | `404` | `worksheet_not_found` | Существует ли активная интеграционная запись с указанным `id` |
