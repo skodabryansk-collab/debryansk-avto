@@ -679,7 +679,8 @@ paths:
       description: >
         `id` is the division integration worksheet ID, not the manager worksheet ID.
         Status, its ISO 8601 UTC change timestamp, and archive reason are saved independently
-        for this organization/department pair.
+        for this organization/department pair. While the worksheet is in progress, 1C may also
+        send the dealership visit, test-drive, and contract milestone timestamps.
       security:
         - oneCClientCardsToken: []
       parameters:
@@ -727,6 +728,73 @@ paths:
                 $ref: "#/components/schemas/OneCClientCardsErrorResponse"
         "500":
           description: Failed to save data received from 1C
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OneCClientCardsErrorResponse"
+  /integrations/1c/v2/client-cards/{id}/needs:
+    post:
+      operationId: createOneCDivisionWorksheetNeed
+      summary: Add a new brand need to a client worksheet
+      description: >
+        `id` is an existing active division worksheet ID returned by the v2 feed, not the portal's
+        internal manager worksheet ID. The request adds the specified brand need to the linked
+        client card and creates or reuses a division worksheet for the supplied organization and
+        department codes. The new need has no selected model, no planned purchase date, and budget
+        "Не указан". Retrying the same brand and code pair is safe and returns the existing worksheet ID.
+      security:
+        - oneCClientCardsToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Existing active 1C division worksheet ID
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OneCDivisionWorksheetNeedInput"
+      responses:
+        "200":
+          description: Need added or already present; returns the target division worksheet ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OneCDivisionWorksheetNeedResponse"
+        "400":
+          description: Invalid payload or brand/code mapping
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OneCClientCardsErrorResponse"
+        "401":
+          description: Missing or invalid dedicated 1C token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OneCClientCardsErrorResponse"
+        "404":
+          description: Source worksheet does not exist or is inactive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OneCClientCardsErrorResponse"
+        "409":
+          description: Client card already has the maximum number of needs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OneCClientCardsErrorResponse"
+        "503":
+          description: The 1C token is not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OneCClientCardsErrorResponse"
+        "500":
+          description: Failed to add the client need
           content:
             application/json:
               schema:
@@ -1790,7 +1858,7 @@ components:
         tradeInPlan: { type: ["string", "null"], enum: ["Да", "Нет", "Пока не решил", null] }
     ManagerClientCardOneCWorksheet:
       type: object
-      required: [id, sourceKey, organizationCode, departmentCode, brandNames, dealerManager, worksheetStatus, statusChangedAt, archiveReason, onecUpdatedAt]
+      required: [id, sourceKey, organizationCode, departmentCode, brandNames, dealerManager, worksheetStatus, statusChangedAt, dealerVisitAt, testDriveAt, contractAt, archiveReason, onecUpdatedAt]
       properties:
         id: { type: integer }
         sourceKey: { type: string }
@@ -1802,6 +1870,9 @@ components:
         dealerManager: { type: ["string", "null"] }
         worksheetStatus: { type: ["string", "null"] }
         statusChangedAt: { type: ["string", "null"], format: date-time }
+        dealerVisitAt: { type: ["string", "null"], format: date-time }
+        testDriveAt: { type: ["string", "null"], format: date-time }
+        contractAt: { type: ["string", "null"], format: date-time }
         archiveReason: { type: ["string", "null"] }
         onecUpdatedAt: { type: ["string", "null"], format: date-time }
     ManagerClientCard:
@@ -1997,7 +2068,7 @@ components:
           items: { type: string }
     ClientCardReportResponse:
       type: object
-      required: [ok, todayCount, monthToDateCount, statusDistribution, heatmap, performers]
+      required: [ok, todayCount, monthToDateCount, statusDistribution, statusFunnel, heatmap, performers, locationBreakdown]
       properties:
         ok: { type: boolean }
         todayCount:
@@ -2019,6 +2090,26 @@ components:
                 enum: [Ожидает ответа 1С, Создан, В работе, Проверка перед закрытием, Архив, Завершен]
               worksheetCount: { type: integer, minimum: 0 }
               uniqueCardCount: { type: integer, minimum: 0 }
+        statusFunnel:
+          type: object
+          required: [cohortCount, stages]
+          properties:
+            cohortCount: { type: integer, minimum: 0 }
+            stages:
+              type: array
+              description: Current statuses of all active worksheets created in the period, including those without status history; every percentage is calculated against cohortCount.
+              items:
+                type: object
+                required: [status, worksheetCount, conversionFromStart]
+                properties:
+                  status:
+                    type: string
+                    enum: [В работе, Завершен, Проверка перед закрытием, Архив]
+                  worksheetCount: { type: integer, minimum: 0 }
+                  conversionFromStart:
+                    type: ["number", "null"]
+                    minimum: 0
+                    maximum: 100
         performers:
           type: array
           description: Managers who created at least one client card in the selected period
@@ -2029,6 +2120,59 @@ components:
               managerId: { type: integer, minimum: 1 }
               managerName: { type: string }
               cardCount: { type: integer, minimum: 1 }
+        locationBreakdown:
+          type: array
+          description: Active 1C worksheets created during the selected period, grouped by mapped location, brand and 1C dealer manager.
+          items:
+            type: object
+            required: [locationId, locationName, worksheetCount, dealerVisitCount, dealerVisitPercent, testDriveCount, testDrivePercent, contractCount, contractPercent, issuanceCount, issuancePercent, archiveCount, brands]
+            properties:
+              locationId: { type: ["integer", "null"], minimum: 1 }
+              locationName: { type: string }
+              worksheetCount: { type: integer, minimum: 0 }
+              dealerVisitCount: { type: integer, minimum: 0 }
+              dealerVisitPercent: { type: number, minimum: 0, maximum: 100 }
+              testDriveCount: { type: integer, minimum: 0 }
+              testDrivePercent: { type: number, minimum: 0, maximum: 100 }
+              contractCount: { type: integer, minimum: 0 }
+              contractPercent: { type: number, minimum: 0, maximum: 100 }
+              issuanceCount: { type: integer, minimum: 0 }
+              issuancePercent: { type: number, minimum: 0, maximum: 100 }
+              archiveCount: { type: integer, minimum: 0 }
+              brands:
+                type: array
+                items:
+                  type: object
+                  required: [brandName, worksheetCount, dealerVisitCount, dealerVisitPercent, testDriveCount, testDrivePercent, contractCount, contractPercent, issuanceCount, issuancePercent, archiveCount, managers]
+                  properties:
+                    brandName: { type: string }
+                    worksheetCount: { type: integer, minimum: 0 }
+                    dealerVisitCount: { type: integer, minimum: 0 }
+                    dealerVisitPercent: { type: number, minimum: 0, maximum: 100 }
+                    testDriveCount: { type: integer, minimum: 0 }
+                    testDrivePercent: { type: number, minimum: 0, maximum: 100 }
+                    contractCount: { type: integer, minimum: 0 }
+                    contractPercent: { type: number, minimum: 0, maximum: 100 }
+                    issuanceCount: { type: integer, minimum: 0 }
+                    issuancePercent: { type: number, minimum: 0, maximum: 100 }
+                    archiveCount: { type: integer, minimum: 0 }
+                    managers:
+                      type: array
+                      items:
+                        type: object
+                        required: [managerName, worksheetCount, dealerVisitCount, dealerVisitPercent, testDriveCount, testDrivePercent, contractCount, contractPercent, issuanceCount, issuancePercent, archiveCount]
+                        properties:
+                          managerName: { type: string }
+                          worksheetCount: { type: integer, minimum: 0 }
+                          dealerVisitCount: { type: integer, minimum: 0 }
+                          dealerVisitPercent: { type: number, minimum: 0, maximum: 100 }
+                          testDriveCount: { type: integer, minimum: 0 }
+                          testDrivePercent: { type: number, minimum: 0, maximum: 100 }
+                          contractCount: { type: integer, minimum: 0 }
+                          contractPercent: { type: number, minimum: 0, maximum: 100 }
+                          issuanceCount: { type: integer, minimum: 0 }
+                          issuancePercent: { type: number, minimum: 0, maximum: 100 }
+                          archiveCount: { type: integer, minimum: 0 }
         heatmap:
           type: object
           required: [period, timeZone, startAt, endAt, weekdayLabels, hours, cells, totalCards]
@@ -2099,7 +2243,7 @@ components:
         failures_24h: { type: integer }
     OneCAdminExchangeLogEntry:
       type: object
-      required: [id, event_type, endpoint, method, http_status, outcome, after_id, next_cursor, item_count, has_more, duration_ms, error_code, request_id, entity_type, entity_id, entity_name, previous_code, new_code, actor_login, created_at]
+      required: [id, event_type, endpoint, method, http_status, outcome, after_id, next_cursor, item_count, has_more, duration_ms, error_code, request_id, entity_type, entity_id, entity_name, previous_code, new_code, actor_login, request_payload, created_at]
       properties:
         id: { type: integer }
         event_type: { type: string, enum: [api_request, settings_change] }
@@ -2120,7 +2264,26 @@ components:
         previous_code: { type: ["string", "null"] }
         new_code: { type: ["string", "null"] }
         actor_login: { type: ["string", "null"] }
+        request_payload:
+          oneOf:
+            - $ref: "#/components/schemas/OneCRequestPayloadAudit"
+            - type: "null"
         created_at: { type: string, format: date-time }
+    OneCRequestPayloadAudit:
+      type: object
+      required: [received_keys, fields]
+      properties:
+        received_keys:
+          type: array
+          items: { type: string }
+        fields:
+          type: object
+          additionalProperties:
+            oneOf:
+              - { type: string }
+              - { type: number }
+              - { type: boolean }
+              - { type: "null" }
     OneCAdminLogsPage:
       type: object
       required: [items, total, page, page_size, pages]
@@ -2383,7 +2546,42 @@ components:
           type: ["string", "null"]
           format: date-time
           description: UTC ISO 8601 timestamp when the current 1C status was set; send with worksheet_status
+        dealer_visit_at:
+          type: ["string", "null"]
+          format: date-time
+          description: UTC ISO 8601 timestamp for the dealership visit milestone
+        test_drive_at:
+          type: ["string", "null"]
+          format: date-time
+          description: UTC ISO 8601 timestamp for the test-drive milestone
+        contract_at:
+          type: ["string", "null"]
+          format: date-time
+          description: UTC ISO 8601 timestamp for the contract milestone
         archive_reason: { type: ["string", "null"], maxLength: 1000 }
+    OneCDivisionWorksheetNeedInput:
+      type: object
+      required: [brand_name, organization_code, department_code]
+      additionalProperties: false
+      properties:
+        brand_name: { type: string, minLength: 1, maxLength: 180 }
+        organization_code: { type: string, minLength: 1, maxLength: 40 }
+        department_code: { type: string, minLength: 1, maxLength: 40 }
+    OneCDivisionWorksheetNeedResponse:
+      type: object
+      required: [ok, data]
+      properties:
+        ok: { type: boolean }
+        data:
+          type: object
+          required: [worksheet_id, source_key, brand_name, organization_code, department_code, need_added]
+          properties:
+            worksheet_id: { type: integer }
+            source_key: { type: string }
+            brand_name: { type: string }
+            organization_code: { type: string }
+            department_code: { type: string }
+            need_added: { type: boolean }
     OneCClientCardMetadataUpdateResponse:
       type: object
       required: [ok, data]
@@ -2509,13 +2707,16 @@ components:
         ok: { type: boolean }
         data:
           type: object
-          required: [worksheet_id, manager_worksheet_id, dealer_manager, worksheet_status, status_changed_at, archive_reason, received_at]
+          required: [worksheet_id, manager_worksheet_id, dealer_manager, worksheet_status, status_changed_at, dealer_visit_at, test_drive_at, contract_at, archive_reason, received_at]
           properties:
             worksheet_id: { type: integer }
             manager_worksheet_id: { type: integer }
             dealer_manager: { type: ["string", "null"] }
             worksheet_status: { type: ["string", "null"] }
             status_changed_at: { type: ["string", "null"], format: date-time }
+            dealer_visit_at: { type: ["string", "null"], format: date-time }
+            test_drive_at: { type: ["string", "null"], format: date-time }
+            contract_at: { type: ["string", "null"], format: date-time }
             archive_reason: { type: ["string", "null"] }
             received_at: { type: string, format: date-time }
     HealthStatus:
