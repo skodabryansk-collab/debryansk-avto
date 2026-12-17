@@ -744,7 +744,9 @@ paths:
         pass that brand explicitly. Other ambiguous code pairs require `brand_name`. The request adds
         a need to the linked client card and creates or reuses the division worksheet for that code
         pair. The new need has no selected model, no planned purchase date, and budget "Не указан".
-        Retrying the same need is safe and returns the existing worksheet ID.
+        Retrying the same need is safe and returns the existing worksheet ID. The target worksheet
+        is not returned by the new-worksheet GET feed and this POST does not enqueue an initial
+        upsert event; 1C should send its worksheet status later through the existing PATCH method.
       security:
         - oneCClientCardsToken: []
       parameters:
