@@ -738,10 +738,13 @@ paths:
       summary: Add a new brand need to a client worksheet
       description: >
         `id` is an existing active division worksheet ID returned by the v2 feed, not the portal's
-        internal manager worksheet ID. The request adds the specified brand need to the linked
-        client card and creates or reuses a division worksheet for the supplied organization and
-        department codes. The new need has no selected model, no planned purchase date, and budget
-        "Не указан". Retrying the same brand and code pair is safe and returns the existing worksheet ID.
+        internal manager worksheet ID. `brand_name` is optional when the organization and department
+        codes resolve to one configured brand. For shared pairs `00001` + `ЦБ000012` and `00001` +
+        `ЦБ000013`, omitting it selects JETOUR and Jeland respectively. To select SOUEAST or JAECOO,
+        pass that brand explicitly. Other ambiguous code pairs require `brand_name`. The request adds
+        a need to the linked client card and creates or reuses the division worksheet for that code
+        pair. The new need has no selected model, no planned purchase date, and budget "Не указан".
+        Retrying the same need is safe and returns the existing worksheet ID.
       security:
         - oneCClientCardsToken: []
       parameters:
@@ -756,6 +759,18 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/OneCDivisionWorksheetNeedInput"
+            examples:
+              inferBrandFromUniqueCodes:
+                summary: Infer a brand when the code pair is unique
+                value:
+                  organization_code: "00001"
+                  department_code: "ЦБ000010"
+              chooseBrandForSharedCodes:
+                summary: Override the default brand for a shared pair
+                value:
+                  brand_name: "SOUEAST"
+                  organization_code: "00001"
+                  department_code: "ЦБ000012"
       responses:
         "200":
           description: Need added or already present; returns the target division worksheet ID
@@ -763,6 +778,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OneCDivisionWorksheetNeedResponse"
+              example:
+                ok: true
+                data:
+                  worksheet_id: 203
+                  source_key: "opaque-server-generated-key"
+                  brand_name: "Tenet"
+                  organization_code: "00001"
+                  department_code: "ЦБ000010"
+                  need_added: true
         "400":
           description: Invalid payload or brand/code mapping
           content:
@@ -2561,10 +2585,14 @@ components:
         archive_reason: { type: ["string", "null"], maxLength: 1000 }
     OneCDivisionWorksheetNeedInput:
       type: object
-      required: [brand_name, organization_code, department_code]
+      required: [organization_code, department_code]
       additionalProperties: false
       properties:
-        brand_name: { type: string, minLength: 1, maxLength: 180 }
+        brand_name:
+          type: string
+          minLength: 1
+          maxLength: 180
+          description: Optional. Omission infers a unique brand, selects JETOUR for department ЦБ000012 and Jeland for ЦБ000013, or returns brand_name_required for another ambiguous pair.
         organization_code: { type: string, minLength: 1, maxLength: 40 }
         department_code: { type: string, minLength: 1, maxLength: 40 }
     OneCDivisionWorksheetNeedResponse:
